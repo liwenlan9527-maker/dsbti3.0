@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>DSBTI | 灵魂采样系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        :root { --bg: #0a0a0a; --sunset: linear-gradient(180deg, #FF512F 0%, #DD2476 100%); }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+        #app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; box-sizing: border-box; }
+        .progress-box { width: 100%; max-width: 300px; height: 1px; background: rgba(255,255,255,0.1); margin-bottom: 50px; }
+        .bar { height: 100%; width: 0%; background: #fff; transition: width 0.3s; box-shadow: 0 0 10px #fff; }
+        .q-box { font-size: 18px; line-height: 1.6; text-align: center; margin-bottom: 40px; min-height: 5em; font-weight: 300; }
+        .opt-grid { display: grid; gap: 12px; width: 100%; max-width: 300px; }
+        .opt-btn { border: 1px solid rgba(255,255,255,0.2); background: none; color: #fff; padding: 15px; font-size: 13px; text-align: left; cursor: pointer; line-height: 1.4; }
+        .opt-btn:active { background: #fff; color: #000; }
+        #result-layer { display: none; position: fixed; inset: 0; background: var(--sunset); z-index: 1000; overflow: hidden; }
+        #capture-area { width: 100%; height: 100%; padding: 60px 40px; box-sizing: border-box; display: flex; flex-direction: column; color: #000; position: relative; background: inherit; }
+        #capture-area::after { content: ""; position: absolute; inset: -100%; width: 300%; height: 300%; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3%3Cfilter id='n'%3%3CfeTurbulence type='fractalNoise' baseFrequency='0.8'/%3%3C/filter%3%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3%3C/svg%3%3E"); opacity: 0.12; mix-blend-mode: multiply; animation: grain 1s steps(6) infinite; pointer-events: none; }
+        @keyframes grain { 0%, 100% { transform: translate(0,0); } 50% { transform: translate(-2%, -2%); } }
+        #final-img { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2000; display: none; }
+    </style>
+</head>
+<body>
+
+<audio id="bgm" loop src="https://www.soundjay.com/ambient/ambient-ocean-1.mp3"></audio>
+
+<div id="app">
+    <div id="prog-info" style="font-size: 10px; opacity: 0.5; margin-bottom: 10px; letter-spacing: 3px;">SYSTEM INITIALIZING</div>
+    <div class="progress-box"><div class="bar" id="bar"></div></div>
+    <div class="q-box" id="q-text">欢迎接入 DSBTI 灵魂采样系统<br><small style="opacity:0.6">我们将通过 28 个维度锚定你的数字存在</small></div>
+    <div class="opt-grid" id="opt-box">
+        <button class="opt-btn" style="text-align:center;" onclick="initQuiz()">[ 授权并开始采样 ]</button>
+    </div>
+</div>
+
+<div id="result-layer">
+    <div id="capture-area">
+        <div style="font-size: 10px; font-weight: 900; letter-spacing: 2px;">DSBTI / LABORATORY REPORT</div>
+        <div id="res-name" style="font-size: 72px; font-weight: 900; line-height: 0.85; margin: 40px 0; letter-spacing: -4px;"></div>
+        <div id="res-desc" style="font-size: 16px; line-height: 1.8; border-left: 3.5px solid #000; padding-left: 20px; font-weight: 500;"></div>
+        <div style="margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end;">
+            <div><div style="font-size: 24px; font-weight: 900;">DSBTI.</div><div style="font-size: 8px; opacity: 0.7;">DIGITAL SOUL BEHAVIOR</div></div>
+            <div id="qrcode"></div>
+        </div>
+    </div>
+</div>
+<img id="final-img">
+
+<script>
+    let current = 0;
+    const total = 28;
+    const scores = { A:0, B:0, C:0, D:0 };
+
+    const quizData = [
+        { q: "清晨醒来，第一个入侵你大脑的念头通常是？", a: "今天的 KPI 和未完成的清单", b: "逃离现有人生的瞬间冲动", c: "昨夜梦境里未解的逻辑残片", d: "对世界依然存在的某种困惑" },
+        { q: "如果社交软件永远不再亮起红点，你会？", a: "感到被世界抛弃的严重恐慌", b: "获得前所未有的宁静与解脱", c: "怀疑网络协议或系统出现了BUG", d: "本来也没人在意，毫无波澜" },
+        { q: "在冗长的视频会议中，你的眼神通常？", a: "盯着发言人的嘴唇模拟互动", b: "穿过屏幕看向窗外的飞鸟", c: "在记事本上画无意义的几何体", d: "聚焦在虚空中的某一个定点" },
+        { q: "如果要用一种状态形容你的职场，那是？", a: "高速运转且无法停下的齿轮", b: "电量仅剩 1% 的低能耗模式", c: "随时准备溢出的满载缓冲区", d: "早已离线但仍在模拟运行的孤岛" },
+        { q: "你最害怕被他人看穿的是？", a: "我并没有表现出的那么专业", b: "我其实根本不在乎所有的结果", c: "我内心深处极度的不安全感", d: "我其实一直想在数字世界消失" },
+        { q: "面对突如其来的巨额奖励，你的第一反应？", a: "计算它能换取多少未来的安全感", b: "警惕这背后可能隐藏的代价", c: "怀疑这是一个精心设计的诱饵", d: "直接陷入一种虚无的狂欢感" },
+        { q: "当你看到绝美的晚霞，你第一时间会？", a: "拍照记录并思考发朋友圈的文案", b: "在那一刻感受到某种无法言说的悲伤", c: "分析这种颜色形成的光学物理原理", d: "只是看着，直到它完全沉入黑暗" },
+        { q: "如果灵魂是一段代码，你觉得你是？", a: "被无数次调用的底层逻辑核心", b: "随处可见但又不可或缺的通用模板", c: "迷人却导致系统崩溃的死循环", d: "从未被执行过的冗长注释行" },
+        { q: "在人群拥挤的地铁里，你通常会？", a: "处理邮件或规划接下来的行程", b: "观察每个陌生人脸上的疲惫感", c: "通过耳机建立一个绝对隔离区", d: "想象车厢是一个巨大的采样容器" },
+        { q: "面对一个无法解决的问题，你的习惯是？", a: "不断拆解，直到找到最小执行单元", b: "放置不管，等待它自行消散或爆发", c: "寻求外援，建立多维度的逻辑链接", d: "推翻一切，从最底层的逻辑开始重构" },
+        { q: "如果你可以选择一种超能力，你会选？", a: "预测未来三分钟的股票走势", b: "听见植物和非生物的内心独白", c: "瞬间格式化不愉快记忆的能力", d: "在三维空间中实现绝对隐身" },
+        { q: "你如何看待“加班”这件事？", a: "自我价值实现的必要阵痛", b: "被社会系统裹挟的无意义空转", c: "一种通过忙碌对抗虚无的手段", d: "系统报错后的强制修复过程" },
+        { q: "在便利店面对琳琅满目的货架，你会？", a: "直奔目标，精确计算性价比", b: "被包装设计的颜色或材质吸引", c: "闭上眼随手抓取一个未知盲盒", d: "看着标签上的保质期思考终点" },
+        { q: "当别人评价你“很有个性”时，你会？", a: "反思自己是否偏离了主流标准", b: "感到一种由于被理解带来的宽慰", c: "认为这只是一种社交性的托词", d: "觉得这个定义本身就非常乏味" },
+        { q: "你觉得最理想的休息方式是？", a: "在高级酒店享受全套流程服务", b: "在荒无人烟的野外进行一次露营", c: "把自己关在房间进行 48 小时电子排毒", d: "沉浸在一个复杂的模拟经营游戏里" },
+        { q: "面对朋友圈的完美生活，你会？", a: "习惯性地点赞以维持社交礼仪", b: "感到一种由于对比产生的挫败感", c: "分析这种精装修生活背后的滤镜", d: "直接划走，那与我的真实世界无关" },
+        { q: "如果可以选择，你希望自己死后？", a: "被写进教科书，留下永久的事迹", b: "化作一颗没人知道名字的星尘", c: "意识被上传，在云端获得永生", d: "彻底抹除所有存在过的数字痕迹" },
+        { q: "你认为最能代表你性格的颜色是？", a: "冷静到近乎残酷的工业灰", b: "充满变数且难以定义的幻影紫", c: "绝对克制但蕴含能量的极光蓝", d: "烧尽一切后留下的灰烬黑" },
+        { q: "在处理亲密关系时，你更像？", a: "精准的匹配算法，寻求最优解", b: "不稳定的电压，时而炙热时而冰冷", c: "信号弱的接收器，总在尝试连接", d: "透明的屏幕，让人看透却难以触碰" },
+        { q: "面对“意义”这个词，你的态度是？", a: "必须找到它，否则无法继续生存", b: "那是人造的幻觉，用来掩盖虚无", c: "意义不在终点，而在过程的损耗里", d: "拒绝讨论这种没有结果的概念" },
+        { q: "如果世界末日还有 24 小时，你会？", a: "回到家人身边，完成最后的告别", b: "花光所有的钱，进行最后的挥霍", c: "找一个高处，静静看系统如何崩塌", d: "继续做手头的事，直到断电那一刻" },
+        { q: "你如何看待手机里的“垃圾邮件”？", a: "强迫症式地全部标记为已读", b: "偶尔会点开，看看世界的另一面", c: "那是系统对你的某种无差别投喂", d: "完全无视，它们不存在于我的视线" },
+        { q: "你最喜欢的感官体验是？", a: "机械键盘敲击时的清脆回馈", b: "雨后泥土和草木混合的味道", c: "深夜城市高处俯瞰的灯火感", d: "戴上降噪耳机后的绝对寂静" },
+        { q: "如果可以重启人生，你会？", a: "保留所有经验，精准规避错误", b: "清空所有记忆，尝试完全的随机", c: "修正某一个特定的时间锚点", d: "拒绝重启，这一趟已经足够疲惫" },
+        { q: "你觉得未来的世界会是？", a: "高度智能且秩序井然的乌托邦", b: "荒凉颓废且充满废墟的赛博朋克", c: "人类意志彻底消失的纯数据领域", d: "与现在没有任何区别的循环往复" },
+        { q: "当你在镜子里看自己时，你看到的是？", a: "一个需要不断打磨的社会产品", b: "一个被困在皮囊里的陌生灵魂", c: "一堆生物数据和遗传基因的组合", d: "一个正在缓慢崩坏的视觉影像" },
+        { q: "你觉得自己最接近哪种物体？", a: "精密的手表，永远在追赶时间", b: "柔软的滤镜，修饰了现实的粗糙", c: "冷硬的显示器，只负责输出信息", d: "深不见底的黑洞，吞噬一切情绪" },
+        { q: "最后一题：你准备好面对真实的自己了吗？", a: "准备好了，请给出我的判定", b: "并不想知道，但我依然好奇", c: "这只是一场游戏，逻辑而已", d: "我即虚无，判定没有意义" }
+    ];
+
+  const personaDB = [
+        // A维度：秩序、逻辑、精准 (Order & Logic)
+        { n:"蓝人", d:"血液里流淌着电子信号，情绪被冻结在深蓝色里。在1000°C的夕阳里，你依然保持绝对零度。", type:"A" },
+        { n:"底层协议", d:"你是所有规则的制定者，也是最严苛的执行者。没有你，世界将陷入逻辑崩塌。", type:"A" },
+        { n:"离线档案库", d:"你储存了所有的记忆，但拒绝向任何人开放访问权限。你是最安全的孤岛。", type:"A" },
+        { n:"光导纤维", d:"冷硬且透明，你只负责传递事实，不负责稀释情绪。你追求绝对的传输效率。", type:"A" },
+        { n:"校准仪", d:"你的人生是一场无止境的修正。你在寻找那个不存在的、完美的坐标点点。", type:"A" },
+        { n:"加密密钥", d:"只有极少数人能解开你的外壳，看到内核里那串滚烫而真实的字符。", type:"A" },
+        { n:"极光监测站", d:"在高寒地带独自运行，你的存在是为了观测那些稍纵即逝的美。美，但冰冷。", type:"A" },
+
+        // B维度：情感、内耗、摇摆 (Emotion & Overload)
+        { n:"无奖摇奖箱", d:"你一直在高速运转，但从不产生实际产出，只剩下一场空转的疲惫。你是内耗的样本。", type:"B" },
+        { n:"深夜电台", d:"白日克制，深夜的灵魂里有一场永不落幕的雨。你吞噬了所有不安的频率。", type:"B" },
+        { n:"易碎共鸣箱", d:"你对他人的痛苦异常敏感，以至于在这个粗糙的世界里，你总是第一个裂开缝隙。", type:"B" },
+        { n:"低频呼吸者", d:"你在深海底部缓慢换气。外界的喧嚣传到你耳边时，已经变成了柔和的水声。", type:"B" },
+        { n:"失重宇航员", d:"你切断了与母船的连接，在虚无中漂浮。这种孤独让你感到前所未有的自由。", type:"B" },
+        { n:"过热处理器", d:"你承担了过多的负载，灵魂的边缘正在因为高压而缓慢融化。你需要一次彻底的格式化。", type:"B" },
+        { n:"旧磁带", d:"你反复播放着那些已经褪色的过去。偶尔的绞带，是你对现实唯一的反抗。", type:"B" },
+
+        // C维度：能量、链接、爆发 (Energy & Link)
+        { n:"流量黑洞", d:"天生的中心位，无论在哪都能让周围的空间产生坍缩。你定义了这里的重力场。", type:"C" },
+        { n:"信号中转站", d:"你从未停止过链接，却从未真正拥有过信息。你只是这个繁琐世界的中间媒介。", type:"C" },
+        { n:"共振频率仪", d:"你总能轻易调动人群的情绪，让所有人跟随你的波长起舞。你是火种，也是风暴。", type:"C" },
+        { n:"高压变电箱", d:"你体内蕴含着危险的能量，随时可能在沉默中爆发，点亮或摧毁周围的一切。", type:"C" },
+        { n:"霓虹闪烁者", d:"你活在最耀眼的滤镜下，用光鲜亮丽遮盖了内核的空洞。你是都市里最迷人的幻觉。", type:"C" },
+        { n:"加速引擎", d:"你讨厌停滞。你一直在加速，直到肉体追不上灵魂的速度。你在燃烧，你在奔跑。", type:"C" },
+        { n:"无限循环机", d:"你在社交和职场中不知疲倦地重复着完美的闭环，你是系统里最可靠的动力源。", type:"C" },
+
+        // D维度：虚无、边缘、叛逆 (Chaos & Void)
+        { n:"BUG制造者", d:"专门挑战既定流程，你是系统里最迷人的那一串乱码。逻辑在你面前彻底失效。", type:"D" },
+        { n:"带薪流浪者", d:"你在人群中模拟呼吸，在深海里独自清醒。拒绝被定义，只在离线时重获自由。", type:"D" },
+        { n:"边界试探者", d:"你总是在规则的边缘徘徊，享受那种即将坠落的快感。你是这个世界的局外人。", type:"D" },
+        { n:"空白占位符", d:"你存在，但你并不参与。你为未来预留了位置，但现在你选择彻底的留白。", type:"D" },
+        { n:"降噪耳机", d:"你主动屏蔽了时代的所有噪音。你的沉默，是对这个喧闹世界最温柔的抗议。", type:"D" },
+        { n:"垃圾回收站", d:"你接纳了所有人丢弃的负能量。你很沉重，但也因为这份沉重而无比稳固。", type:"D" },
+        { n:"末日观察员", d:"你坐在废墟的高处，静静看系统崩塌。对你来说，结束才是真正的开始。", type:"D" }
+    ];
+
+    function initQuiz() {
+        document.getElementById('bgm').play();
+        showStep();
+    }
+
+    function showStep() {
+        if(current < total) {
+            const data = quizData[current];
+            document.getElementById('bar').style.width = ((current+1)/total*100) + '%';
+            document.getElementById('prog-info').innerText = `PHASE: ${current+1} / 28`;
+            document.getElementById('q-text').innerText = data.q;
+            
+            const box = document.getElementById('opt-box');
+            box.innerHTML = `
+                <button class="opt-btn" onclick="choose('A')">A. ${data.a}</button>
+                <button class="opt-btn" onclick="choose('B')">B. ${data.b}</button>
+                <button class="opt-btn" onclick="choose('C')">C. ${data.c}</button>
+                <button class="opt-btn" onclick="choose('D')">D. ${data.d}</button>
+            `;
+        } else {
+            processResult();
+        }
+    }
+
+    function choose(val) { scores[val]++; current++; showStep(); }
+
+    async function processResult() {
+        document.getElementById('app').innerHTML = '<div style="font-size:12px; letter-spacing:2px;">DECRYPTING SOUL...</div>';
+        
+        setTimeout(async () => {
+            const top = Object.keys(scores).reduce((a, b) => scores[a] > scores[b] ? a : b);
+            const matches = personaDB.filter(p => p.type === top);
+            const res = matches[Math.floor(Math.random()*matches.length)] || personaDB[0];
+
+            document.getElementById('res-name').innerText = res.n;
+            document.getElementById('res-desc').innerText = res.d;
+            document.getElementById('result-layer').style.display = 'block';
+
+            new QRCode(document.getElementById("qrcode"), { text: window.location.href, width: 55, height: 55, colorDark:"#000", colorLight:"rgba(0,0,0,0)" });
+
+            setTimeout(async () => {
+                const canvas = await html2canvas(document.getElementById('capture-area'), { scale: 3 });
+                const img = document.getElementById('final-img');
+                img.src = canvas.toDataURL("image/jpeg", 0.9);
+                img.style.display = 'block';
+                alert("灵魂采样已封存。长按保存你的夕阳报告。");
+            }, 1000);
+        }, 1500);
+    }
+</script>
+</body>
+</html>
